@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e8edeb; --panel:#f6f8f7; --ink:#1c2a29; --muted:#5d6e6c; --line:#c9d3d0;
+  --plank:#8b6f4b; --accent:#1f6f6b; --ribbon:#d9a62e; --danger:#9c3d2e;
+  --serif:"Fraunces",Georgia,"Times New Roman",serif;
+  --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#1b2423; --panel:#232e2d; --ink:#e6eeec; --muted:#9bb0ad; --line:#3a4a48; --plank:#6e5638; --accent:#5cc0b9; --danger:#e08a7a;}
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+header{max-width:1100px;margin:0 auto;padding:28px 20px 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font:700 clamp(2rem,5vw,3rem)/1 var(--serif);margin:0;letter-spacing:-.01em}
+.stats{color:var(--muted);margin:6px 0 0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:6px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+@media (prefers-color-scheme:dark){.btn.primary{color:#0e1716}}
+.btn.danger{color:var(--danger)}
+.toolbar{max-width:1100px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.toolbar input[type=search]{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.toolbar select{padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 12px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:8px 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+main{max-width:1100px;margin:0 auto;padding:8px 20px 60px}
+.sync{color:var(--muted);font-size:13px;margin:0 20px;max-width:1100px}
+.sync.err{color:var(--danger)}
+/* shelf */
+.shelf{display:flex;flex-wrap:wrap;row-gap:22px;padding-top:10px}
+.slot{height:210px;display:flex;align-items:flex-end;padding:0 2px;border-bottom:9px solid var(--plank)}
+.spine{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;
+  border-radius:3px 3px 0 0;color:#fff;box-shadow:inset 3px 0 0 rgba(255,255,255,.18),inset -3px 0 0 rgba(0,0,0,.18)}
+.spine:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.spine span{writing-mode:vertical-rl;font:600 13px/1.1 var(--serif);max-height:92%;overflow:hidden;text-overflow:ellipsis;padding:6px 0}
+.spine.Unread{opacity:.68}
+.spine.Wishlist{opacity:.5;outline:2px dashed var(--muted);outline-offset:-3px}
+.spine.DNF::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 7px,rgba(0,0,0,.28) 7px 9px)}
+.spine.Reading::before{content:"";position:absolute;top:0;left:50%;width:12px;height:34px;margin-left:-6px;background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.legend{color:var(--muted);font-size:13px;margin:14px 0 0}
+/* list */
+.list{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line)}
+.list th,.list td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.list th{font-weight:600;color:var(--muted);font-size:13px}
+.list tbody tr{cursor:pointer}
+.list tbody tr:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.list-wrap{overflow-x:auto}
+.empty{padding:48px 0;color:var(--muted);text-align:center}
+/* dialogs */
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:0;width:min(560px,94vw);max-height:92vh}
+dialog::backdrop{background:rgba(10,20,19,.55)}
+.dlg{padding:20px;display:grid;gap:12px}
+.dlg h2{font:700 1.4rem/1.2 var(--serif);margin:0}
+.dlg p{margin:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid .full{grid-column:1/-1}
+label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+label input,label select,label textarea{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px;color:var(--ink)}
+.isbn-row{display:flex;gap:6px}
+.isbn-row input{flex:1;min-width:0}
+.foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px}
+.foot .left{margin-right:auto}
+.msg{min-height:1.4em;font-size:13px;color:var(--muted)}
+.msg.err{color:var(--danger)}
+video{width:100%;border-radius:8px;background:#000;aspect-ratio:4/3;object-fit:cover}
+@media (max-width:520px){.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){dialog[open]{animation:pop .15s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Book Tracker</h1>
+    <p class="stats" id="stats" aria-live="polite"></p>
+  </div>
+  <div class="actions">
+    <button class="btn primary" id="addBtn">Add book</button>
+    <button class="btn" id="refreshBtn">Refresh</button>
+    <button class="btn" id="settingsBtn">Settings and sharing</button>
+  </div>
+</header>
+<p class="sync" id="sync" aria-live="polite"></p>
+
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Search title, author, series, notes" aria-label="Search books">
+  <div class="chips" id="chips" role="group" aria-label="Filter by status"></div>
+  <select id="fmt" aria-label="Filter by format"></select>
+  <select id="genre" aria-label="Filter by genre"></select>
+  <select id="sort" aria-label="Sort books">
+    <option value="author">Sort by author</option>
+    <option value="title">Sort by title</option>
+    <option value="series">Sort by series</option>
+    <option value="finished">Sort by date finished</option>
+    <option value="rating">Sort by rating</option>
+  </select>
+  <div class="seg" role="group" aria-label="View">
+    <button id="vShelf" aria-pressed="true">Shelf</button>
+    <button id="vList" aria-pressed="false">List</button>
+  </div>
+</div>
+
+<main>
+  <div id="view"></div>
+  <p class="legend" id="legend"></p>
+</main>
+
+<!-- Book dialog -->
+<dialog id="bookDlg">
+  <form class="dlg" id="bookForm" method="dialog">
+    <h2 id="dlgTitle">Add book</h2>
+    <label class="full">ISBN
+      <span class="isbn-row">
+        <input name="isbn" id="isbn" inputmode="numeric" autocomplete="off">
+        <button type="button" class="btn" id="scanBtn">Scan</button>
+        <button type="button" class="btn" id="lookupBtn">Look up</button>
+      </span>
+    </label>
+    <p class="msg" id="msg" aria-live="polite"></p>
+    <div class="grid">
+      <label class="full">Title<input name="title" required></label>
+      <label>Author<input name="author"></label>
+      <label>Genre<input name="genre"></label>
+      <label>Series<input name="series" list="seriesList"></label>
+      <label>Series number<input name="seriesNum" inputmode="decimal"></label>
+      <label>Format<select name="format"></select></label>
+      <label>Status<select name="status"></select></label>
+      <label>Rating<select name="rating"></select></label>
+      <label>Date finished<input name="finished" type="date"></label>
+      <label class="full">Lent to<input name="lentTo"></label>
+      <label class="full">Notes<textarea name="notes" rows="2"></textarea></label>
+    </div>
+    <datalist id="seriesList"></datalist>
+    <div class="foot">
+      <button type="button" class="btn danger left" id="delBtn">Delete</button>
+      <button type="button" class="btn" id="cancelBtn">Cancel</button>
+      <button type="button" class="btn" id="saveNextBtn">Save and scan next</button>
+      <button type="submit" class="btn primary" id="saveBtn">Save book</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Scanner dialog -->
+<dialog id="scanDlg">
+  <div class="dlg">
+    <h2>Scan a barcode</h2>
+    <video id="video" playsinline muted></video>
+    <p class="msg">Point the camera at the barcode on the back cover.</p>
+    <div class="foot"><button class="btn" id="scanCancel">Cancel</button></div>
+  </div>
+</dialog>
+
+<!-- Settings dialog -->
+<dialog id="setDlg">
+  <form class="dlg" id="setForm" method="dialog">
+    <h2>Connect your Google Sheet</h2>
+    <p class="msg" id="setHelp">Paste the web app URL from your Apps Script deployment and the passcode you set in the script.</p>
+    <label>https://script.google.com/macros/s/AKfycbxSIBgjK9X2nS9va_fHLiVQmxQ-EOYk4DFDwXztVYf_CuYBldTNmqMHG7VBkbhyZ88/exec<input name="api" id="apiInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
+    <label>readingforpleasure<input name="key" id="keyInput" type="password" autocomplete="off" required></label>
+    <p class="msg" id="setMsg" aria-live="polite"></p>
+    <div class="foot">
+      <button type="button" class="btn danger left" id="disconnectBtn">Disconnect this browser</button>
+      <button type="button" class="btn" id="shareBtn">Copy share link</button>
+      <button type="button" class="btn" id="setCancel">Close</button>
+      <button type="submit" class="btn primary">Connect</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const STATUSES=["Unread","Reading","Read","DNF","Wishlist"];
+const FORMATS=["Hardcover","Paperback","Audiobook","eBook"];
+const FIELDS=["isbn","title","author","series","seriesNum","format","genre","status","rating","finished","lentTo","notes"];
+const CFG_KEY="book-tracker-config", CACHE_KEY="book-tracker-cache";
+const PALETTE=["#1f6f6b","#6b2d5c","#b07d1e","#26408b","#9c3d2e","#5b6b2f","#3d4f66","#7a4a2b"];
+const $=id=>document.getElementById(id);
+const state={books:[],q:"",status:"",format:"",genre:"",sort:"author",view:"shelf",editing:null,lastSync:0};
+let cfg=null;
+
+/* ---------- config + sharing ---------- */
+function loadCfg(){try{return JSON.parse(localStorage.getItem(CFG_KEY)||"null");}catch(e){return null;}}
+function saveCfg(c){cfg=c;try{localStorage.setItem(CFG_KEY,JSON.stringify(c));}catch(e){}}
+function readShareHash(){
+  const p=new URLSearchParams(location.hash.slice(1));
+  if(p.get("api")&&p.get("key")){
+    saveCfg({api:p.get("api"),key:p.get("key")});
+    history.replaceState(null,"",location.pathname+location.search);
+  }
+}
+function shareLink(){
+  return location.origin+location.pathname+"#api="+encodeURIComponent(cfg.api)+"&key="+encodeURIComponent(cfg.key);
+}
+
+/* ---------- backend calls (Google Apps Script) ---------- */
+async function call(body){
+  if(!cfg) throw new Error("Not connected to a Google Sheet yet.");
+  let r;
+  try{
+    r=await fetch(cfg.api,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:cfg.key,...body})});
+  }catch(e){ throw new Error("Could not reach the Google Sheet. Check your connection and the web app URL."); }
+  let j;
+  try{ j=await r.json(); }catch(e){ throw new Error("The web app did not return data. Check that it is deployed with access set to Anyone."); }
+  if(!j.ok) throw new Error(j.error||"Request failed.");
+  return j;
+}
+function setSync(text,isErr){const el=$("sync");el.textContent=text;el.className="sync"+(isErr?" err":"");}
+async function refresh(){
+  if(!cfg) return;
+  setSync("Syncing with Google Sheets...");
+  try{
+    const j=await call({action:"list"});
+    state.books=j.books; state.lastSync=Date.now();
+    try{localStorage.setItem(CACHE_KEY,JSON.stringify(state.books));}catch(e){}
+    setSync("Synced at "+new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+".");
+    render();
+  }catch(e){ setSync(e.message,true); }
+}
+
+/* ---------- helpers ---------- */
+function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h);}
+const num=v=>{const n=parseFloat(v);return isNaN(n)?Infinity:n;};
+const cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{sensitivity:"base"});
+function sorted(list){
+  const s=state.sort;
+  return [...list].sort((a,b)=>{
+    if(s==="title") return cmp(a.title,b.title);
+    if(s==="series"){
+      const sa=a.series||"\uffff", sb=b.series||"\uffff";
+      return cmp(sa,sb)||num(a.seriesNum)-num(b.seriesNum)||cmp(a.title,b.title);
+    }
+    if(s==="finished") return (b.finished||"").localeCompare(a.finished||"")||cmp(a.title,b.title);
+    if(s==="rating") return (parseInt(b.rating)||0)-(parseInt(a.rating)||0)||cmp(a.title,b.title);
+    return cmp(a.author||"\uffff",b.author||"\uffff")||cmp(a.series,b.series)||num(a.seriesNum)-num(b.seriesNum)||cmp(a.title,b.title);
+  });
+}
+function filtered(){
+  const q=state.q.trim().toLowerCase();
+  return state.books.filter(b=>
+    (!state.status||b.status===state.status)&&
+    (!state.format||b.format===state.format)&&
+    (!state.genre||b.genre===state.genre)&&
+    (!q||[b.title,b.author,b.series,b.genre,b.notes,b.isbn].join(" ").toLowerCase().includes(q)));
+}
+function fillSelect(sel,allLabel,values,current){
+  sel.innerHTML="";
+  const o=document.createElement("option");o.value="";o.textContent=allLabel;sel.appendChild(o);
+  values.forEach(v=>{const x=document.createElement("option");x.value=v;x.textContent=v;sel.appendChild(x);});
+  sel.value=values.includes(current)?current:"";
+}
+
+/* ---------- render ---------- */
+function render(){
+  const owned=state.books.filter(b=>b.status!=="Wishlist").length;
+  const read=state.books.filter(b=>b.status==="Read").length;
+  const unread=state.books.filter(b=>b.status==="Unread").length;
+  $("stats").textContent=cfg?`${owned} books · ${read} read · ${unread} unread`:"Not connected";
+  $("chips").innerHTML="";
+  ["All",...STATUSES].forEach(s=>{
+    const b=document.createElement("button");b.className="chip";b.textContent=s;
+    b.setAttribute("aria-pressed",(s==="All"&&!state.status)||s===state.status);
+    b.onclick=()=>{state.status=s==="All"?"":s;render();};
+    $("chips").appendChild(b);
+  });
+  fillSelect($("fmt"),"All formats",FORMATS,state.format);
+  fillSelect($("genre"),"All genres",[...new Set(state.books.map(b=>b.genre).filter(Boolean))].sort(cmp),state.genre);
+  state.format=$("fmt").value; state.genre=$("genre").value;
+  $("seriesList").innerHTML="";
+  [...new Set(state.books.map(b=>b.series).filter(Boolean))].forEach(s=>{const o=document.createElement("option");o.value=s;$("seriesList").appendChild(o);});
+
+  const v=$("view"); v.innerHTML="";
+  if(!cfg){
+    v.innerHTML='<p class="empty">Connect your Google Sheet to see your library.<br><br></p>';
+    const b=document.createElement("button");b.className="btn primary";b.textContent="Connect Google Sheet";b.onclick=()=>openSettings();
+    v.firstChild.appendChild(b); $("legend").textContent=""; return;
+  }
+  const list=sorted(filtered());
+  if(!list.length){
+    v.innerHTML='<p class="empty">'+(state.books.length?"No books match these filters.":"Your shelf is empty. Add a book to start.")+'</p>';
+  } else if(state.view==="shelf"){
+    const shelf=document.createElement("div");shelf.className="shelf";
+    for(const b of list){
+      const h=hash(b.title), slot=document.createElement("div");slot.className="slot";
+      const sp=document.createElement("button");
+      sp.className="spine "+(b.status||"Unread");
+      sp.style.background=PALETTE[hash(b.series||b.title)%PALETTE.length];
+      sp.style.width=(30+Math.min(26,Math.floor(b.title.length/2)+(h%8)))+"px";
+      sp.style.height=(140+(h%58))+"px";
+      sp.setAttribute("aria-label",`${b.title} by ${b.author||"unknown author"}, ${b.status||"Unread"}`);
+      sp.title=b.title+(b.author?" - "+b.author:"");
+      const sp2=document.createElement("span");sp2.textContent=b.title;sp.appendChild(sp2);
+      sp.onclick=()=>openDialog(b);
+      slot.appendChild(sp);shelf.appendChild(slot);
+    }
+    v.appendChild(shelf);
+  } else {
+    const wrap=document.createElement("div");wrap.className="list-wrap";
+    const t=document.createElement("table");t.className="list";
+    t.innerHTML="<thead><tr><th>Title</th><th>Author</th><th>Series</th><th>Format</th><th>Status</th><th>Rating</th></tr></thead><tbody></tbody>";
+    for(const b of list){
+      const tr=document.createElement("tr");tr.tabIndex=0;
+      [b.title,b.author,b.series?b.series+(b.seriesNum?" #"+b.seriesNum:""):"",b.format,b.status,b.rating?"★".repeat(parseInt(b.rating)||0):""]
+        .forEach(c=>{const td=document.createElement("td");td.textContent=c||"";tr.appendChild(td);});
+      tr.onclick=()=>openDialog(b);
+      tr.onkeydown=e=>{if(e.key==="Enter")openDialog(b);};
+      t.tBodies[0].appendChild(tr);
+    }
+    wrap.appendChild(t);v.appendChild(wrap);
+  }
+  $("legend").textContent=state.view==="shelf"?"Ribbon: reading now. Faded: unread. Striped: did not finish. Dashed: wishlist. Books in the same series share a color.":"";
+}
+
+/* ---------- book dialog ---------- */
+const form=$("bookForm");
+form.elements.format.innerHTML='<option value=""></option>'+FORMATS.map(f=>`<option>${f}</option>`).join("");
+form.elements.status.innerHTML=STATUSES.map(f=>`<option>${f}</option>`).join("");
+form.elements.rating.innerHTML='<option value="">No rating</option>'+[1,2,3,4,5].map(n=>`<option value="${n}">${"★".repeat(n)}</option>`).join("");
+function setMsg(t,err){const m=$("msg");m.textContent=t||"";m.className="msg"+(err?" err":"");}
+function openDialog(book,opts={}){
+  if(!cfg){openSettings();return;}
+  state.editing=book||null;
+  $("dlgTitle").textContent=book?"Edit book":"Add book";
+  $("delBtn").hidden=!book; $("saveNextBtn").hidden=!!book;
+  form.reset(); setMsg("");
+  const src=book||{status:"Unread"};
+  FIELDS.forEach(k=>{form.elements[k].value=src[k]||"";});
+  $("bookDlg").showModal();
+  if(opts.scan) startScan();
+}
+function readForm(){
+  const b={}; FIELDS.forEach(k=>{b[k]=(form.elements[k].value||"").trim();});
+  b.isbn=b.isbn.replace(/[^0-9Xx]/g,"");
+  return b;
+}
+function busy(on){["saveBtn","saveNextBtn","delBtn"].forEach(id=>$(id).disabled=on);}
+async function commit(){
+  if(!form.reportValidity()) return false;
+  const b=readForm();
+  if(!state.editing&&b.isbn){
+    const dup=state.books.find(x=>x.isbn===b.isbn);
+    if(dup&&!confirm(`"${dup.title}" is already in the library with this ISBN. Add it again?`)) return false;
+  }
+  busy(true); setMsg("Saving to Google Sheets...");
+  try{
+    if(state.editing){
+      const r=await call({action:"update",book:{...b,id:state.editing.id}});
+      Object.assign(state.editing,r.book);
+    } else {
+      const r=await call({action:"add",book:b});
+      state.books.push(r.book);
+    }
+    try{localStorage.setItem(CACHE_KEY,JSON.stringify(state.books));}catch(e){}
+    render(); return true;
+  }catch(e){ setMsg(e.message,true); return false; }
+  finally{ busy(false); }
+}
+form.addEventListener("submit",async e=>{e.preventDefault(); if(await commit()) $("bookDlg").close();});
+$("saveNextBtn").onclick=async()=>{ if(await commit()){ $("bookDlg").close(); openDialog(null,{scan:true}); } };
+$("cancelBtn").onclick=()=>$("bookDlg").close();
+$("delBtn").onclick=async()=>{
+  if(!state.editing||!confirm("Delete this book from the library and the Google Sheet?")) return;
+  busy(true); setMsg("Deleting...");
+  try{
+    await call({action:"delete",id:state.editing.id});
+    state.books=state.books.filter(b=>b!==state.editing);
+    try{localStorage.setItem(CACHE_KEY,JSON.stringify(state.books));}catch(e){}
+    render(); $("bookDlg").close();
+  }catch(e){ setMsg(e.message,true); } finally{ busy(false); }
+};
+$("addBtn").onclick=()=>openDialog(null);
+
+async function lookup(){
+  const isbn=form.elements.isbn.value.replace(/[^0-9Xx]/g,"");
+  if(!isbn){setMsg("Enter or scan an ISBN first.",true);return;}
+  const dup=state.books.find(b=>b.isbn===isbn&&b!==state.editing);
+  setMsg("Looking up "+isbn+"...");
+  try{
+    const r=await fetch("https://www.googleapis.com/books/v1/volumes?q=isbn:"+isbn);
+    const j=await r.json();
+    if(!j.items){ setMsg("No match found for "+isbn+". Fill in the details by hand.",true); return; }
+    const v=j.items[0].volumeInfo, f=form.elements;
+    if(!f.title.value) f.title.value=v.title+(v.subtitle?": "+v.subtitle:"");
+    if(!f.author.value&&v.authors) f.author.value=v.authors.join(", ");
+    if(!f.genre.value&&v.categories) f.genre.value=v.categories[0];
+    setMsg(dup?`Found it, but "${dup.title}" is already in the library with this ISBN.`:"Found it. Check the details, then save.",!!dup);
+  }catch(e){ setMsg("Lookup failed. Check your connection or fill in the details by hand.",true); }
+}
+$("lookupBtn").onclick=lookup;
+
+/* ---------- barcode scanning ---------- */
+let stream=null,timer=null,zxingReader=null;
+function stopScan(){
+  clearInterval(timer);timer=null;
+  if(zxingReader){try{zxingReader.reset();}catch(e){} zxingReader=null;}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  $("video").srcObject=null;
+  if($("scanDlg").open)$("scanDlg").close();
+}
+function loadZXing(){
+  return new Promise((res,rej)=>{
+    if(window.ZXing) return res();
+    const s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+    s.onload=res;s.onerror=()=>rej(new Error("scanner library failed to load"));
+    document.head.appendChild(s);
+  });
+}
+async function onCode(code){
+  stopScan();
+  form.elements.isbn.value=code;
+  if(!$("bookDlg").open) $("bookDlg").showModal();
+  await lookup();
+}
+async function startScan(){
+  if(!navigator.mediaDevices?.getUserMedia){ setMsg("Camera access needs HTTPS. GitHub Pages provides it.",true); return; }
+  $("scanDlg").showModal();
+  try{
+    if("BarcodeDetector" in window){
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+      const v=$("video");v.srcObject=stream;await v.play();
+      const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a"]});
+      timer=setInterval(async()=>{
+        try{const r=await det.detect(v); if(r.length) onCode(r[0].rawValue);}catch(e){}
+      },300);
+    } else {
+      await loadZXing();
+      zxingReader=new ZXing.BrowserMultiFormatReader();
+      await zxingReader.decodeFromVideoDevice(null,"video",(result)=>{ if(result) onCode(result.getText()); });
+    }
+  }catch(e){
+    stopScan();
+    setMsg("Could not start the camera. Allow camera access, or type the ISBN.",true);
+  }
+}
+$("scanBtn").onclick=startScan;
+$("scanCancel").onclick=stopScan;
+$("scanDlg").addEventListener("cancel",e=>{e.preventDefault();stopScan();});
+
+/* ---------- settings + sharing ---------- */
+function setSetMsg(t,err){const m=$("setMsg");m.textContent=t||"";m.className="msg"+(err?" err":"");}
+function openSettings(){
+  $("apiInput").value=cfg?.api||""; $("keyInput").value=cfg?.key||"";
+  $("shareBtn").hidden=!cfg; $("disconnectBtn").hidden=!cfg;
+  $("setDlg").querySelector("h2").textContent=cfg?"Settings and sharing":"Connect your Google Sheet";
+  setSetMsg(cfg?"To share, send the link below. Anyone who opens it can view and add books, so only send it to people you trust.":"");
+  $("setDlg").showModal();
+}
+$("settingsBtn").onclick=openSettings;
+$("setCancel").onclick=()=>$("setDlg").close();
+$("setForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const prev=cfg;
+  saveCfg({api:$("apiInput").value.trim(),key:$("keyInput").value});
+  setSetMsg("Connecting...");
+  try{
+    const j=await call({action:"list"});
+    state.books=j.books; state.lastSync=Date.now();
+    try{localStorage.setItem(CACHE_KEY,JSON.stringify(state.books));}catch(e){}
+    setSync("Synced at "+new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+".");
+    render(); $("setDlg").close();
+  }catch(err){ cfg=prev; if(prev)saveCfg(prev); else try{localStorage.removeItem(CFG_KEY);}catch(x){} setSetMsg(err.message,true); }
+});
+$("shareBtn").onclick=async()=>{
+  const link=shareLink();
+  try{ await navigator.clipboard.writeText(link); setSetMsg("Share link copied. It includes the passcode, so send it privately."); }
+  catch(e){ window.prompt("Copy this share link:",link); }
+};
+$("disconnectBtn").onclick=()=>{
+  if(!confirm("Disconnect this browser from the Google Sheet? Your data stays in the Sheet.")) return;
+  try{localStorage.removeItem(CFG_KEY);localStorage.removeItem(CACHE_KEY);}catch(e){}
+  cfg=null;state.books=[];setSync("");render();$("setDlg").close();
+};
+
+/* ---------- toolbar + startup ---------- */
+$("q").oninput=e=>{state.q=e.target.value;render();};
+$("fmt").onchange=e=>{state.format=e.target.value;render();};
+$("genre").onchange=e=>{state.genre=e.target.value;render();};
+$("sort").onchange=e=>{state.sort=e.target.value;render();};
+function setView(v){state.view=v;$("vShelf").setAttribute("aria-pressed",v==="shelf");$("vList").setAttribute("aria-pressed",v==="list");render();}
+$("vShelf").onclick=()=>setView("shelf"); $("vList").onclick=()=>setView("list");
+$("refreshBtn").onclick=refresh;
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible"&&cfg&&Date.now()-state.lastSync>30000&&!$("bookDlg").open) refresh();
+});
+
+readShareHash();
+cfg=cfg||loadCfg();
+try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null"); if(Array.isArray(c)) state.books=c;}catch(e){}
+render();
+if(cfg) refresh(); else openSettings();
+</script>
+</body>
+</html>
