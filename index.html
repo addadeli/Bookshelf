@@ -83,6 +83,23 @@ label input,label select,label textarea{padding:8px 10px;border:1px solid var(--
 video{width:100%;border-radius:8px;background:#000;aspect-ratio:4/3;object-fit:cover}
 @media (max-width:520px){.grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:no-preference){dialog[open]{animation:pop .15s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:0}}}
+/* detail popup */
+#detailDlg{width:min(700px,94vw)}
+.detail{display:grid;grid-template-columns:170px 1fr;gap:20px}
+.cover,.cover-ph{width:170px;aspect-ratio:2/3;border-radius:3px 8px 8px 3px}
+.cover{object-fit:cover;background:var(--line);box-shadow:0 8px 20px rgba(0,0,0,.3),inset 4px 0 0 rgba(255,255,255,.2)}
+.cover-ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;color:#fff;font:700 18px/1.2 var(--serif);box-shadow:0 8px 20px rgba(0,0,0,.3)}
+.detail h2{margin:0 0 2px}
+.detail .by{color:var(--muted);margin:0 0 12px}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0;font-size:14px}
+.meta dt{color:var(--muted)}
+.meta dd{margin:0;overflow-wrap:anywhere}
+.stars{color:var(--ribbon);letter-spacing:2px}
+.desc{max-height:180px;overflow:auto;font-size:14px;margin-top:12px;padding-right:6px;white-space:pre-line}
+details.more{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+details.more summary{cursor:pointer;color:var(--muted);font-size:13px}
+details.more .grid{margin-top:10px}
+@media (max-width:520px){.detail{grid-template-columns:1fr;justify-items:center}.detail>div:last-child{justify-self:stretch}}
 </style>
 </head>
 <body>
@@ -146,6 +163,16 @@ video{width:100%;border-radius:8px;background:#000;aspect-ratio:4/3;object-fit:c
       <label>Date finished<input name="finished" type="date"></label>
       <label class="full">Lent to<input name="lentTo"></label>
       <label class="full">Notes<textarea name="notes" rows="2"></textarea></label>
+      <details class="more full">
+        <summary>Book details: cover, publisher, description</summary>
+        <div class="grid">
+          <label class="full">Cover image URL<input name="cover" type="url"></label>
+          <label>Publisher<input name="publisher"></label>
+          <label>Published<input name="published"></label>
+          <label>Pages<input name="pages" inputmode="numeric"></label>
+          <label class="full">Description<textarea name="description" rows="4"></textarea></label>
+        </div>
+      </details>
     </div>
     <datalist id="seriesList"></datalist>
     <div class="foot">
@@ -162,8 +189,21 @@ video{width:100%;border-radius:8px;background:#000;aspect-ratio:4/3;object-fit:c
   <div class="dlg">
     <h2>Scan a barcode</h2>
     <video id="video" playsinline muted></video>
-    <p class="msg">Point the camera at the barcode on the back cover.</p>
+    <p class="msg" id="scanStatus" aria-live="polite">Starting camera...</p>
     <div class="foot"><button class="btn" id="scanCancel">Cancel</button></div>
+  </div>
+</dialog>
+
+<!-- Detail dialog -->
+<dialog id="detailDlg">
+  <div class="dlg">
+    <div id="detailBody"></div>
+    <p class="msg" id="detailMsg" aria-live="polite"></p>
+    <div class="foot">
+      <button type="button" class="btn left" id="fetchBtn">Fetch cover and details</button>
+      <button type="button" class="btn" id="detailEdit">Edit</button>
+      <button type="button" class="btn primary" id="detailClose">Close</button>
+    </div>
   </div>
 </dialog>
 
@@ -172,8 +212,8 @@ video{width:100%;border-radius:8px;background:#000;aspect-ratio:4/3;object-fit:c
   <form class="dlg" id="setForm" method="dialog">
     <h2>Connect your Google Sheet</h2>
     <p class="msg" id="setHelp">Paste the web app URL from your Apps Script deployment and the passcode you set in the script.</p>
-    <label>https://script.google.com/macros/s/AKfycbxSIBgjK9X2nS9va_fHLiVQmxQ-EOYk4DFDwXztVYf_CuYBldTNmqMHG7VBkbhyZ88/exec<input name="api" id="apiInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
-    <label>readingforpleasure<input name="key" id="keyInput" type="password" autocomplete="off" required></label>
+    <label>Web app URL<input name="api" id="apiInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
+    <label>Passcode<input name="key" id="keyInput" type="password" autocomplete="off" required></label>
     <p class="msg" id="setMsg" aria-live="polite"></p>
     <div class="foot">
       <button type="button" class="btn danger left" id="disconnectBtn">Disconnect this browser</button>
@@ -188,7 +228,7 @@ video{width:100%;border-radius:8px;background:#000;aspect-ratio:4/3;object-fit:c
 "use strict";
 const STATUSES=["Unread","Reading","Read","DNF","Wishlist"];
 const FORMATS=["Hardcover","Paperback","Audiobook","eBook"];
-const FIELDS=["isbn","title","author","series","seriesNum","format","genre","status","rating","finished","lentTo","notes"];
+const FIELDS=["isbn","title","author","series","seriesNum","format","genre","status","rating","finished","lentTo","notes","cover","description","publisher","published","pages"];
 const CFG_KEY="book-tracker-config", CACHE_KEY="book-tracker-cache";
 const PALETTE=["#1f6f6b","#6b2d5c","#b07d1e","#26408b","#9c3d2e","#5b6b2f","#3d4f66","#7a4a2b"];
 const $=id=>document.getElementById(id);
@@ -306,7 +346,7 @@ function render(){
       sp.setAttribute("aria-label",`${b.title} by ${b.author||"unknown author"}, ${b.status||"Unread"}`);
       sp.title=b.title+(b.author?" - "+b.author:"");
       const sp2=document.createElement("span");sp2.textContent=b.title;sp.appendChild(sp2);
-      sp.onclick=()=>openDialog(b);
+      sp.onclick=()=>showDetail(b);
       slot.appendChild(sp);shelf.appendChild(slot);
     }
     v.appendChild(shelf);
@@ -318,8 +358,8 @@ function render(){
       const tr=document.createElement("tr");tr.tabIndex=0;
       [b.title,b.author,b.series?b.series+(b.seriesNum?" #"+b.seriesNum:""):"",b.format,b.status,b.rating?"★".repeat(parseInt(b.rating)||0):""]
         .forEach(c=>{const td=document.createElement("td");td.textContent=c||"";tr.appendChild(td);});
-      tr.onclick=()=>openDialog(b);
-      tr.onkeydown=e=>{if(e.key==="Enter")openDialog(b);};
+      tr.onclick=()=>showDetail(b);
+      tr.onkeydown=e=>{if(e.key==="Enter")showDetail(b);};
       t.tBodies[0].appendChild(tr);
     }
     wrap.appendChild(t);v.appendChild(wrap);
@@ -338,7 +378,7 @@ function openDialog(book,opts={}){
   state.editing=book||null;
   $("dlgTitle").textContent=book?"Edit book":"Add book";
   $("delBtn").hidden=!book; $("saveNextBtn").hidden=!!book;
-  form.reset(); setMsg("");
+  form.reset(); setMsg(""); lastLooked="";
   const src=book||{status:"Unread"};
   FIELDS.forEach(k=>{form.elements[k].value=src[k]||"";});
   $("bookDlg").showModal();
@@ -386,26 +426,81 @@ $("delBtn").onclick=async()=>{
 };
 $("addBtn").onclick=()=>openDialog(null);
 
+/* ---------- book lookup (Google Books + Open Library) ---------- */
+function validIsbn(c){
+  if(/^\d{13}$/.test(c)){
+    if(!/^97[89]/.test(c)) return false;
+    let s=0; for(let i=0;i<12;i++) s+=(+c[i])*(i%2?3:1);
+    return (10-(s%10))%10===+c[12];
+  }
+  if(/^\d{9}[\dXx]$/.test(c)){
+    let s=0; for(let i=0;i<9;i++) s+=(+c[i])*(10-i);
+    s+=/x/i.test(c[9])?10:+c[9];
+    return s%11===0;
+  }
+  return false;
+}
+const META_KEYS=["title","author","genre","description","publisher","published","pages","cover"];
+const stripHtml=h=>(new DOMParser().parseFromString(h||"","text/html").body.textContent||"").trim();
+async function googleMeta(q){
+  const r=await fetch("https://www.googleapis.com/books/v1/volumes?maxResults=1&q="+q);
+  if(!r.ok) throw new Error("Google Books "+r.status);
+  const j=await r.json();
+  if(!j.items||!j.items.length) return null;
+  const v=j.items[0].volumeInfo;
+  let cover=v.imageLinks?(v.imageLinks.thumbnail||v.imageLinks.smallThumbnail||""):"";
+  cover=cover.replace("http://","https://").replace("&edge=curl","");
+  return {title:v.title?v.title+(v.subtitle?": "+v.subtitle:""):"",author:(v.authors||[]).join(", "),genre:(v.categories||[])[0]||"",
+    description:stripHtml(v.description),publisher:v.publisher||"",published:v.publishedDate||"",pages:v.pageCount?String(v.pageCount):"",cover};
+}
+async function openLibMeta(isbn){
+  const r=await fetch("https://openlibrary.org/api/books?bibkeys=ISBN:"+isbn+"&format=json&jscmd=data");
+  if(!r.ok) throw new Error("Open Library "+r.status);
+  const v=(await r.json())["ISBN:"+isbn];
+  if(!v) return null;
+  return {title:v.title?v.title+(v.subtitle?": "+v.subtitle:""):"",author:(v.authors||[]).map(a=>a.name).join(", "),
+    genre:((v.subjects||[])[0]||{}).name||"",description:"",publisher:((v.publishers||[])[0]||{}).name||"",
+    published:v.publish_date||"",pages:v.number_of_pages?String(v.number_of_pages):"",cover:v.cover?(v.cover.large||v.cover.medium||""):""};
+}
+/* Asks both services in parallel and merges the answers (Google first, Open Library fills gaps). */
+async function fetchMeta({isbn,title,author}){
+  const jobs=[];
+  if(isbn){ jobs.push(googleMeta("isbn:"+encodeURIComponent(isbn))); jobs.push(openLibMeta(isbn)); }
+  else if(title){ jobs.push(googleMeta("intitle:"+encodeURIComponent(title)+(author?"+inauthor:"+encodeURIComponent(author):""))); }
+  else return {found:false,failed:false,meta:{}};
+  const res=await Promise.allSettled(jobs);
+  const hits=res.filter(r=>r.status==="fulfilled"&&r.value).map(r=>r.value);
+  const meta={}; META_KEYS.forEach(k=>{meta[k]=(hits.find(h=>h[k])||{})[k]||"";});
+  return {found:hits.length>0,failed:res.every(r=>r.status==="rejected"),meta};
+}
+function applyMeta(m){
+  const f=form.elements;
+  META_KEYS.forEach(k=>{ if(!f[k].value&&m[k]) f[k].value=m[k]; });
+  const d=document.querySelector("details.more"); if(m.cover||m.description||m.publisher) d.open=true;
+}
+let lastLooked="";
 async function lookup(){
-  const isbn=form.elements.isbn.value.replace(/[^0-9Xx]/g,"");
-  if(!isbn){setMsg("Enter or scan an ISBN first.",true);return;}
-  const dup=state.books.find(b=>b.isbn===isbn&&b!==state.editing);
-  setMsg("Looking up "+isbn+"...");
-  try{
-    const r=await fetch("https://www.googleapis.com/books/v1/volumes?q=isbn:"+isbn);
-    const j=await r.json();
-    if(!j.items){ setMsg("No match found for "+isbn+". Fill in the details by hand.",true); return; }
-    const v=j.items[0].volumeInfo, f=form.elements;
-    if(!f.title.value) f.title.value=v.title+(v.subtitle?": "+v.subtitle:"");
-    if(!f.author.value&&v.authors) f.author.value=v.authors.join(", ");
-    if(!f.genre.value&&v.categories) f.genre.value=v.categories[0];
-    setMsg(dup?`Found it, but "${dup.title}" is already in the library with this ISBN.`:"Found it. Check the details, then save.",!!dup);
-  }catch(e){ setMsg("Lookup failed. Check your connection or fill in the details by hand.",true); }
+  const f=form.elements, isbn=f.isbn.value.replace(/[^0-9Xx]/g,"");
+  if(!isbn&&!f.title.value.trim()){ setMsg("Enter or scan an ISBN, or type a title, first.",true); return; }
+  if(isbn&&!validIsbn(isbn)){ setMsg("That ISBN does not look right. Check the digits.",true); return; }
+  lastLooked=isbn;
+  setMsg("Looking up details...");
+  const dup=isbn&&state.books.find(b=>b.isbn===isbn&&b!==state.editing);
+  const r=await fetchMeta({isbn,title:f.title.value.trim(),author:f.author.value.trim()});
+  if(!r.found){ setMsg(r.failed?"Could not reach the book databases. Check your connection and try again.":"No match found for this book. Fill in the details by hand.",true); return; }
+  applyMeta(r.meta);
+  setMsg(dup?`Found it, but "${dup.title}" is already in the library with this ISBN.`:"Found it. Check the details, then save.",!!dup);
 }
 $("lookupBtn").onclick=lookup;
+// Typing, pasting or a keyboard-style scanner that enters a valid ISBN looks it up automatically.
+form.elements.isbn.addEventListener("input",()=>{
+  const c=form.elements.isbn.value.replace(/[^0-9Xx]/g,"");
+  if(validIsbn(c)&&c!==lastLooked) lookup();
+});
+form.elements.isbn.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); lookup(); } });
 
 /* ---------- barcode scanning ---------- */
-let stream=null,timer=null,zxingReader=null;
+let stream=null,timer=null,zxingReader=null,lastBad="";
 function stopScan(){
   clearInterval(timer);timer=null;
   if(zxingReader){try{zxingReader.reset();}catch(e){} zxingReader=null;}
@@ -422,6 +517,14 @@ function loadZXing(){
     document.head.appendChild(s);
   });
 }
+function handleCode(raw){
+  const code=String(raw).replace(/[^0-9Xx]/g,"");
+  if(!validIsbn(code)){
+    if(code&&code!==lastBad){ lastBad=code; $("scanStatus").textContent="Read "+code+", which is not a book ISBN. Aim at the barcode starting with 978 or 979."; }
+    return;
+  }
+  onCode(code);
+}
 async function onCode(code){
   stopScan();
   form.elements.isbn.value=code;
@@ -429,29 +532,93 @@ async function onCode(code){
   await lookup();
 }
 async function startScan(){
-  if(!navigator.mediaDevices?.getUserMedia){ setMsg("Camera access needs HTTPS. GitHub Pages provides it.",true); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ setMsg("Camera access needs HTTPS. GitHub Pages provides it.",true); return; }
+  lastBad=""; $("scanStatus").textContent="Starting camera...";
   $("scanDlg").showModal();
+  const constraints={video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}};
   try{
-    if("BarcodeDetector" in window){
-      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
-      const v=$("video");v.srcObject=stream;await v.play();
+    let native=false;
+    if("BarcodeDetector" in window){ try{ native=(await BarcodeDetector.getSupportedFormats()).includes("ean_13"); }catch(e){} }
+    if(native){
+      stream=await navigator.mediaDevices.getUserMedia(constraints);
+      const v=$("video"); v.srcObject=stream; await v.play();
       const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a"]});
+      let working=false;
       timer=setInterval(async()=>{
-        try{const r=await det.detect(v); if(r.length) onCode(r[0].rawValue);}catch(e){}
-      },300);
+        if(working||v.readyState<2) return; working=true;
+        try{ const r=await det.detect(v); if(r.length) handleCode(r[0].rawValue); }catch(e){} finally{ working=false; }
+      },250);
     } else {
       await loadZXing();
-      zxingReader=new ZXing.BrowserMultiFormatReader();
-      await zxingReader.decodeFromVideoDevice(null,"video",(result)=>{ if(result) onCode(result.getText()); });
+      const hints=new Map();
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A]);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+      zxingReader=new ZXing.BrowserMultiFormatReader(hints,250);
+      await zxingReader.decodeFromConstraints(constraints,"video",result=>{ if(result) handleCode(result.getText()); });
     }
+    $("scanStatus").textContent="Point the camera at the barcode on the back cover (the one starting 978 or 979). Hold steady about 15 cm away.";
   }catch(e){
     stopScan();
-    setMsg("Could not start the camera. Allow camera access, or type the ISBN.",true);
+    setMsg("Could not start the camera ("+((e&&e.name)||"error")+"). Allow camera access in the browser, or type the ISBN.",true);
   }
 }
 $("scanBtn").onclick=startScan;
 $("scanCancel").onclick=stopScan;
 $("scanDlg").addEventListener("cancel",e=>{e.preventDefault();stopScan();});
+
+/* ---------- book detail popup ---------- */
+function cacheBooks(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(state.books));}catch(e){}}
+function placeholderCover(b){
+  const d=document.createElement("div"); d.className="cover-ph";
+  d.style.background=PALETTE[hash(b.series||b.title)%PALETTE.length]; d.textContent=b.title; return d;
+}
+function coverEl(b){
+  if(!b.cover) return placeholderCover(b);
+  const img=document.createElement("img"); img.className="cover"; img.alt="Cover of "+b.title;
+  img.referrerPolicy="no-referrer"; img.src=b.cover;
+  img.onerror=()=>img.replaceWith(placeholderCover(b));
+  return img;
+}
+let detailBook=null;
+function showDetail(b){
+  detailBook=b;
+  const box=$("detailBody"); box.innerHTML="";
+  const wrap=document.createElement("div"); wrap.className="detail";
+  wrap.appendChild(coverEl(b));
+  const side=document.createElement("div");
+  const h=document.createElement("h2"); h.textContent=b.title; side.appendChild(h);
+  if(b.author){ const p=document.createElement("p"); p.className="by"; p.textContent="by "+b.author; side.appendChild(p); }
+  const dl=document.createElement("dl"); dl.className="meta";
+  const n=Math.min(5,parseInt(b.rating)||0);
+  const rows=[["Series",b.series?b.series+(b.seriesNum?" #"+b.seriesNum:""):""],["Status",b.status],
+    ["Rating",n?"★".repeat(n)+"☆".repeat(5-n):""],["Format",b.format],["Genre",b.genre],["Date finished",b.finished],
+    ["Lent to",b.lentTo],["Publisher",b.publisher],["Published",b.published],["Pages",b.pages],["ISBN",b.isbn],["Notes",b.notes]];
+  rows.forEach(([k,v])=>{
+    if(!v) return;
+    const dt=document.createElement("dt"); dt.textContent=k;
+    const dd=document.createElement("dd"); dd.textContent=v; if(k==="Rating") dd.className="stars";
+    dl.append(dt,dd);
+  });
+  side.appendChild(dl);
+  if(b.description){ const d=document.createElement("div"); d.className="desc"; d.textContent=b.description; side.appendChild(d); }
+  wrap.appendChild(side); box.appendChild(wrap);
+  $("detailMsg").textContent=""; $("detailMsg").className="msg";
+  $("fetchBtn").hidden=!!(b.cover&&b.description); $("fetchBtn").disabled=false;
+  if(!$("detailDlg").open) $("detailDlg").showModal();
+}
+$("detailClose").onclick=()=>$("detailDlg").close();
+$("detailEdit").onclick=()=>{ const b=detailBook; $("detailDlg").close(); if(b) openDialog(b); };
+$("fetchBtn").onclick=async()=>{
+  const b=detailBook; if(!b) return;
+  const msg=$("detailMsg"); $("fetchBtn").disabled=true; msg.className="msg"; msg.textContent="Looking up details...";
+  try{
+    const r=await fetchMeta({isbn:b.isbn,title:b.title,author:b.author});
+    if(!r.found){ msg.className="msg err"; msg.textContent=r.failed?"Could not reach the book databases. Try again in a moment.":"No match found. Add an ISBN or a cover URL in Edit."; $("fetchBtn").disabled=false; return; }
+    const upd={...b}; META_KEYS.filter(k=>k!=="title").forEach(k=>{ if(!upd[k]&&r.meta[k]) upd[k]=r.meta[k]; });
+    const res=await call({action:"update",book:upd});
+    Object.assign(b,res.book); cacheBooks(); render(); showDetail(b);
+  }catch(e){ msg.className="msg err"; msg.textContent=e.message; $("fetchBtn").disabled=false; }
+};
 
 /* ---------- settings + sharing ---------- */
 function setSetMsg(t,err){const m=$("setMsg");m.textContent=t||"";m.className="msg"+(err?" err":"");}

@@ -30,9 +30,17 @@ connects their browser automatically. They need no Google account. Their additio
 Anyone with the link can view, add, edit and delete books. To cut off access, change `ACCESS_KEY`
 and redeploy a new version.
 
+## Updating from an earlier version
+This version stores cover art and extra details in new Sheet columns, so the backend needs refreshing:
+1. Paste the new `Code.gs` over the old one (keep your own `ACCESS_KEY`).
+2. Run `setup` once more (it only adds the new columns and formatting; your data is untouched).
+3. Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy.
+4. Replace `index.html` in your repo.
+
 ## Using it
 - Add book > Scan uses the camera to read the ISBN barcode, then fills title, author and genre from Google Books.
 - Save and scan next adds a stack of books quickly.
+- Click any spine for a popup with the cover, description and all details. "Fetch cover and details" fills in books added earlier.
 - Shelf view shows each book as a spine: same-series books share a color. Filter by status, format
   or genre, search, and sort by author, title, series, date finished or rating.
 - You can also edit the Sheet directly; use Refresh in the app to pull changes.
